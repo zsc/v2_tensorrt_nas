@@ -102,6 +102,16 @@ python -m nas.latency.train_predictor --config configs/latency_smoke.yaml
 
 - `outputs/latency_smoke/latency_predictor.pt`
 
+也建议导出算子 LUT 的 JSON，后续分析更方便：
+
+```bash
+python scripts/export_lut_json.py --input outputs/latency_smoke/latency_lut.csv --output outputs/latency_smoke/latency_lut.json --aggregate
+```
+
+输出：
+
+- `outputs/latency_smoke/latency_lut.json`（逐行 LUT 记录 + 可按算子聚合）
+
 ### 4) 运行进化搜索（带分层策略）
 
 ```bash
@@ -114,9 +124,26 @@ python -m nas.search.evo --config configs/search_smoke.yaml --time_budget_hours 
 - 结果写入：
   - `outputs/search_smoke/evo_log.jsonl`
   - `outputs/search_smoke/pareto_front.jsonl`
-  - `outputs/search_smoke/best_candidate.json`
-  - `outputs/search_smoke/search_result.json`
-  - `outputs/search_smoke/search_state.json`
+- `outputs/search_smoke/best_candidate.json`
+- `outputs/search_smoke/search_result.json`
+- `outputs/search_smoke/search_state.json`
+- `leaderboard.md`（可选：`python scripts/refresh_leaderboard.py --roots outputs --prefix search_smoke --output leaderboard.md`）
+
+如果要跑 3 小时多 seed 的刷榜更推荐：
+
+```bash
+python scripts/run_leaderboard.py --base-config configs/search_3h.yaml --prefix search_lb3h --seeds 0,1,2,3,4,5,6,7,8,9 --time-budget-hours 3 --refresh-leaderboard --include-pareto --model-top-k 300 --model-output-json outputs/leaderboard_models_3h.json
+```
+
+可得到：
+
+- `leaderboard.md`（按 run 的 run-level 汇总）
+- `outputs/leaderboard_models_3h.json`（按模型签名去重后的模型级榜）
+- `configs/search_3h.yaml` 已设置 `search.max_generations: 2000`，该参数会由时间预算主导，不再被 20 代上限卡住。
+
+说明：
+
+- 命令里的 `--time-budget-hours` 是**每个 seed 的预算**。如果你要总计约 3 小时，建议单个 seed（如 `--seeds 0`）或配合 `--time-budget-hours 3/seed_count`。
 
 ### 5) 最终化候选（逐数据集从头训练 + ONNX + TensorRT）
 

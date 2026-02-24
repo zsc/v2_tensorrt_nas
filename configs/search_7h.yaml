@@ -1,0 +1,103 @@
+run:
+  out_dir: outputs
+  name: search_7h
+
+seed: 0
+device: cuda
+
+data:
+  root: ../svhn_quant
+  use_fake: false
+  num_workers: 6
+  batch_size: 128
+  val_fraction: 0.1
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+
+supernet:
+  checkpoint: outputs/supernet_real/supernet.pt
+
+latency:
+  # 可复用资产：搜索中持续 append（带去重）
+  lut_csv: outputs/latency_smoke/latency_lut.csv
+  predictor_pt: outputs/latency_smoke/latency_predictor.pt
+  # 上下文匹配：尽量忽略 run/runs，提升跨 run 复用
+  context_weights:
+    source: 1.8
+    dtype: 1.2
+    fp16: 1.2
+    dataset: 1.0
+    warmup: 0.9
+    measure: 0.9
+    ws: 0.8
+    run: 0.0
+    runs: 0.0
+    seed: 0.05
+    measure_iters: 0.0
+    warmup_iters: 0.0
+  context_match_threshold: 0.7
+  context_top_k: 16
+  # 噪声处理：std/mean 超阈值降权/剔除（见 oracle）
+  warn_noise_ratio: 0.12
+  reject_noise_ratio: 0.30
+  noise_alpha: 1.2
+
+search:
+  time_budget_hours: 7
+  max_generations: 200000
+  population_size: 32
+  offspring_size: 32
+  mutation_rate: 0.2
+  crossover_rate: 0.5
+
+  # L0（快）：用于大规模筛选
+  bn_calib_batches: 4
+  val_batches: 8
+
+  log_every: 1
+
+  # L1（长）：少量候选做更稳的 proxy 评估
+  l1:
+    enabled: true
+    top_k: 3
+    interval: 3
+    updates: 0
+    target_seconds: 45
+    bn_calib_batches: 8
+    val_batches: 20
+    lr: 0.01
+    momentum: 0.9
+    weight_decay: 0.0005
+    train_scope: all
+
+  # L2（TRT 实测）：周期性闭环写回 LUT（可控频率）
+  l2:
+    enabled: true
+    top_k: 2
+    interval: 10
+    fp16: true
+    workspace_mb: 1024
+    warmup_iters: 200
+    measure_iters: 1000
+    dataset_id: cifar100
+    trt_measurements_per_arch: 3
+
+  # 在线更新 latency predictor（频率不宜过高）
+  predictor_refresh:
+    enabled: true
+    interval_generations: 50
+    min_l2_points: 8
+    min_lut_rows: 80
+    predictor_lr: 0.01
+    predictor_epochs: 150
+    test_ratio: 0.2
+
+  resume: true
+
+  selection:
+    top_k_candidates: 200

@@ -36,8 +36,15 @@ def _cuda() -> Any:
 
 
 def get_gpu_name() -> str:
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return str(torch.cuda.get_device_name(0))
+    except ModuleNotFoundError:
+        pass
     cuda = _cuda()
-    return cuda.Device(0).name()
+    return str(cuda.Device(0).name())
 
 
 def _dtype(fp16: bool) -> tuple[Any, np.dtype, str]:
@@ -184,8 +191,14 @@ def _build_engine_mbconv(
 
 
 def bench_engine(engine: Any, *, input_shape: tuple[int, int, int, int], warmup_iters: int, measure_iters: int) -> dict[str, float]:
-    cuda = _cuda()
     trt = _trt()
+    try:
+        import torch
+    except ModuleNotFoundError as exc:
+        raise TrtBenchError("torch not found. Install torch to benchmark TensorRT engines.") from exc
+
+    if not torch.cuda.is_available():
+        raise TrtBenchError("CUDA is not available in torch.")
 
     input_name = "input"
     output_name = "output"
@@ -194,56 +207,53 @@ def bench_engine(engine: Any, *, input_shape: tuple[int, int, int, int], warmup_
     if engine.get_tensor_mode(output_name) != trt.TensorIOMode.OUTPUT:
         raise TrtBenchError("Engine output tensor name mismatch.")
 
-    ctx_mem = None
-    try:
-        context = engine.create_execution_context(trt.ExecutionContextAllocationStrategy.USER_MANAGED)
-        if context is None:
-            raise TrtBenchError("Failed to create execution context.")
-        context.set_input_shape(input_name, input_shape)
-        out_shape = tuple(int(x) for x in context.get_tensor_shape(output_name))
-        if any(x <= 0 for x in out_shape):
-            raise TrtBenchError(f"Invalid output shape: {out_shape}")
+    def _torch_dtype(t: Any) -> torch.dtype:
+        if t == trt.DataType.HALF:
+            return torch.float16
+        if t == trt.DataType.FLOAT:
+            return torch.float32
+        if t == trt.DataType.INT8:
+            return torch.int8
+        if t == trt.DataType.INT32:
+            return torch.int32
+        raise TrtBenchError(f"Unsupported TensorRT dtype: {t}")
 
-        ctx_bytes = int(context.update_device_memory_size_for_shapes())
-        if ctx_bytes > 0:
-            ctx_mem = cuda.mem_alloc(ctx_bytes)
-            context.set_device_memory(int(ctx_mem), int(ctx_bytes))
-    except Exception:
-        # Fall back to TensorRT-managed allocation (STATIC).
-        context = engine.create_execution_context(trt.ExecutionContextAllocationStrategy.STATIC)
-        if context is None:
-            raise TrtBenchError("Failed to create execution context.")
-        context.set_input_shape(input_name, input_shape)
-        out_shape = tuple(int(x) for x in context.get_tensor_shape(output_name))
-        if any(x <= 0 for x in out_shape):
-            raise TrtBenchError(f"Invalid output shape: {out_shape}")
+    inp_dtype = _torch_dtype(engine.get_tensor_dtype(input_name))
+    out_dtype = _torch_dtype(engine.get_tensor_dtype(output_name))
 
-    inp_bytes = int(np.prod(input_shape)) * _bytes_per_elem(engine, input_name)
-    out_bytes = int(np.prod(out_shape)) * _bytes_per_elem(engine, output_name)
-    d_in = cuda.mem_alloc(inp_bytes)
-    d_out = cuda.mem_alloc(out_bytes)
+    context = engine.create_execution_context(trt.ExecutionContextAllocationStrategy.STATIC)
+    if context is None:
+        raise TrtBenchError("Failed to create execution context.")
+    context.set_input_shape(input_name, input_shape)
+    out_shape = tuple(int(x) for x in context.get_tensor_shape(output_name))
+    if any(x <= 0 for x in out_shape):
+        raise TrtBenchError(f"Invalid output shape: {out_shape}")
 
-    stream = cuda.Stream()
-    context.set_tensor_address(input_name, int(d_in))
-    context.set_tensor_address(output_name, int(d_out))
+    d_in = torch.empty(input_shape, dtype=inp_dtype, device="cuda")
+    d_out = torch.empty(out_shape, dtype=out_dtype, device="cuda")
 
-    for _ in range(int(warmup_iters)):
-        ok = context.execute_async_v3(stream.handle)
-        if not ok:
-            raise TrtBenchError("execute_async_v3 failed during warmup.")
-    stream.synchronize()
+    stream = torch.cuda.Stream()
+    context.set_tensor_address(input_name, int(d_in.data_ptr()))
+    context.set_tensor_address(output_name, int(d_out.data_ptr()))
 
-    times: list[float] = []
-    start = cuda.Event()
-    end = cuda.Event()
-    for _ in range(int(measure_iters)):
-        start.record(stream)
-        ok = context.execute_async_v3(stream.handle)
-        if not ok:
-            raise TrtBenchError("execute_async_v3 failed during measure.")
-        end.record(stream)
-        end.synchronize()
-        times.append(float(start.time_till(end)))
+    with torch.cuda.stream(stream):
+        for _ in range(int(warmup_iters)):
+            ok = context.execute_async_v3(stream.cuda_stream)
+            if not ok:
+                raise TrtBenchError("execute_async_v3 failed during warmup.")
+        stream.synchronize()
+
+        times: list[float] = []
+        start = torch.cuda.Event(enable_timing=True)
+        end = torch.cuda.Event(enable_timing=True)
+        for _ in range(int(measure_iters)):
+            start.record(stream)
+            ok = context.execute_async_v3(stream.cuda_stream)
+            if not ok:
+                raise TrtBenchError("execute_async_v3 failed during measure.")
+            end.record(stream)
+            end.synchronize()
+            times.append(float(start.elapsed_time(end)))
 
     arr = np.array(times, dtype=np.float32)
     return {

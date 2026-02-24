@@ -54,6 +54,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--keep-temp-config", action="store_true")
     parser.add_argument("--refresh-leaderboard", action="store_true")
     parser.add_argument("--leaderboard", default="leaderboard.md")
+    parser.add_argument("--model-top-k", type=int, default=200, help="模型级榜单展示条数（传给 refresh_leaderboard）")
+    parser.add_argument("--model-output-json", default="leaderboard_models.json", help="模型级榜单 JSON 输出路径")
+    parser.add_argument(
+        "--include-pareto",
+        action="store_true",
+        help="刷新榜单时包含 pareto_front.jsonl 候选",
+    )
     return parser.parse_args()
 
 
@@ -86,6 +93,11 @@ def main() -> None:
                     args.prefix,
                     "--output",
                     args.leaderboard,
+                    "--model-top-k",
+                    str(args.model_top_k),
+                    "--model-output-json",
+                    args.model_output_json,
+                    *(["--include-pareto"] if args.include_pareto else []),
                 ],
                 check=True,
             )
@@ -101,6 +113,11 @@ def main() -> None:
                 args.prefix,
                 "--output",
                 args.leaderboard,
+                "--model-top-k",
+                str(args.model_top_k),
+                "--model-output-json",
+                args.model_output_json,
+                *(["--include-pareto"] if args.include_pareto else []),
             ],
             check=True,
         )

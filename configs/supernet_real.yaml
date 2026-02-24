@@ -1,0 +1,31 @@
+run:
+  out_dir: outputs
+  name: supernet_real
+
+seed: 0
+device: cuda
+
+data:
+  root: ../svhn_quant
+  use_fake: false
+  num_workers: 6
+  batch_size: 128
+  val_fraction: 0.1
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+
+train:
+  steps: 1200
+  lr: 0.05
+  weight_decay: 0.0005
+  momentum: 0.9
+  log_every: 50
+  dataset_weights:
+    svhn: 1.0
+    cifar10: 1.0
+    cifar100: 1.0

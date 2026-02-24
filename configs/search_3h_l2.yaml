@@ -1,0 +1,80 @@
+run:
+  out_dir: outputs
+  name: search_3h_l2_longl1
+
+seed: 0
+device: cuda
+
+data:
+  root: ../svhn_quant
+  use_fake: false
+  num_workers: 6
+  batch_size: 128
+  val_fraction: 0.1
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+
+supernet:
+  checkpoint: outputs/supernet_real/supernet.pt
+
+latency:
+  lut_csv: outputs/latency_smoke/latency_lut.csv
+  predictor_pt: outputs/latency_smoke/latency_predictor.pt
+  context_weights:
+    source: 1.8
+    dtype: 1.2
+    fp16: 1.2
+    dataset: 1.0
+    warmup: 0.9
+    measure: 0.9
+    ws: 0.8
+    run: 0.01
+    runs: 0.01
+    seed: 0.05
+    measure_iters: 0.0
+    warmup_iters: 0.0
+  context_match_threshold: 0.7
+  context_top_k: 16
+  warn_noise_ratio: 0.12
+  reject_noise_ratio: 0.30
+  noise_alpha: 1.2
+
+search:
+  max_generations: 2000
+  population_size: 16
+  offspring_size: 16
+  mutation_rate: 0.2
+  crossover_rate: 0.5
+  bn_calib_batches: 4
+  val_batches: 4
+  log_every: 1
+  l1:
+    enabled: true
+    top_k: 2
+    interval: 2
+    updates: 0
+    target_seconds: 30
+    bn_calib_batches: 8
+    val_batches: 20
+    lr: 0.01
+    momentum: 0.9
+    weight_decay: 0.0005
+    train_scope: all
+  l2:
+    enabled: true
+    top_k: 1
+    interval: 10
+    fp16: true
+    workspace_mb: 1024
+    warmup_iters: 200
+    measure_iters: 1000
+    dataset_id: cifar100
+    trt_measurements_per_arch: 1
+  resume: false
+  selection:
+    top_k_candidates: 50
