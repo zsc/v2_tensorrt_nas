@@ -1,0 +1,23 @@
+run:
+  out_dir: outputs
+  name: latency_smoke
+
+seed: 0
+device: cuda
+
+latency:
+  fp16: true
+  warmup_iters: 50
+  measure_iters: 200
+  workspace_mb: 512
+  sample_count: 10
+  lut_csv: outputs/latency_smoke/latency_lut.csv
+  predictor_pt: outputs/latency_smoke/latency_predictor.pt
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+

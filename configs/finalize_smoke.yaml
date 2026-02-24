@@ -1,0 +1,32 @@
+run:
+  out_dir: outputs
+  name: finalize_smoke
+
+seed: 0
+device: cuda
+
+data:
+  root: data
+  use_fake: true
+  num_workers: 2
+  batch_size: 128
+  val_fraction: 0.1
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+
+finalize:
+  arch_json: outputs/search_smoke/best_candidate.json
+  epochs: 1
+  lr: 0.05
+  weight_decay: 0.0005
+  momentum: 0.9
+  fp16: true
+  workspace_mb: 1024
+  warmup_iters: 50
+  measure_iters: 200
+

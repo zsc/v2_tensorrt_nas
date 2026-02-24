@@ -1,0 +1,81 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Testing / Linting
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Environment / Secrets
+.env
+.env.local
+
+# Data / artifacts
+data/
+outputs/
+artifacts/
+checkpoints/
+runs/
+logs/
+*.log
+
+# Model files
+*.onnx
+*.engine
+*.plan
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Reports / results
+*.csv
+*.jsonl
+*.pdf
+*.png
+*.jpg
+*.jpeg
+
+# Temporary files
+*.tmp
+*.temp
+tmp/
+temp/
+
+# TensorRT cache
+*.trt
+cached_engines/
+
+# Profiling results
+*.nsys-rep
+*.ncu-rep

@@ -1,0 +1,46 @@
+run:
+  out_dir: outputs
+  name: search_smoke
+
+seed: 0
+device: cuda
+
+data:
+  root: data
+  use_fake: true
+  num_workers: 2
+  batch_size: 128
+  val_fraction: 0.1
+
+space:
+  stem_out: 32
+  stage_blocks: [2, 2, 2]
+  stage_base_channels: [32, 64, 128]
+  stage_downsample: [false, true, true]
+  width_multipliers: [1.0, 1.25, 1.5, 2.0]
+
+supernet:
+  checkpoint: outputs/supernet_smoke/supernet.pt
+
+latency:
+  lut_csv: outputs/latency_smoke/latency_lut.csv
+  predictor_pt: outputs/latency_smoke/latency_predictor.pt
+
+search:
+  population_size: 16
+  offspring_size: 16
+  mutation_rate: 0.2
+  crossover_rate: 0.5
+  bn_calib_batches: 2
+  val_batches: 2
+  log_every: 1
+  l1:
+    enabled: true
+    top_k: 4
+    interval: 2
+    updates: 4
+    bn_calib_batches: 2
+    val_batches: 4
+    lr: 0.01
+    momentum: 0.9
+    weight_decay: 0.0005

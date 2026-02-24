@@ -1,0 +1,7 @@
+# Minimal runtime deps (most may already exist in your env)
+numpy
+tqdm
+pyyaml
+onnx
+onnxruntime
+
