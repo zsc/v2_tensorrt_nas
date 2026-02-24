@@ -250,6 +250,7 @@ def bench_engine(engine: Any, *, input_shape: tuple[int, int, int, int], warmup_
         "latency_ms_mean": float(arr.mean()),
         "latency_ms_p50": float(np.percentile(arr, 50)),
         "latency_ms_p90": float(np.percentile(arr, 90)),
+        "latency_ms_std": float(arr.std()),
     }
 
 

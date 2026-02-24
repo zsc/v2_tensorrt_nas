@@ -96,7 +96,57 @@ class MixedBlock(nn.Module):
         ops["8"] = SlimMBConv(max_in=self.max_in, max_out=self.max_out, kernel=5, stride=self.stride, expansion=6)
         self.ops = nn.ModuleDict(ops)
 
-    def forward(self, x: torch.Tensor, dataset_id: DatasetId, in_ch: int, out_ch: int, op_id: int, se: int) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        dataset_id: DatasetId,
+        in_ch: int,
+        out_ch: int,
+        op_id: int,
+        se: int,
+        op_weights: torch.Tensor | None = None,
+        se_weights: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        if op_weights is None:
+            return self._forward_discrete(x=x, dataset_id=dataset_id, in_ch=in_ch, out_ch=out_ch, op_id=op_id, se=se)
+
+        if se_weights is None:
+            se_weights = torch.tensor([1.0, 0.0], device=x.device, dtype=x.dtype)
+
+        op_weights = torch.as_tensor(op_weights, dtype=x.dtype, device=x.device).reshape(-1)
+        if op_weights.numel() < 9:
+            pad = torch.zeros(9 - int(op_weights.numel()), dtype=x.dtype, device=x.device)
+            op_weights = torch.cat([op_weights, pad], dim=0)
+        elif op_weights.dim() != 1:
+            op_weights = op_weights.reshape(-1)
+
+        sel_op = int(torch.argmax(op_weights).item())
+        if sel_op < 0 or sel_op > 8:
+            sel_op = int(op_id)
+        se_gate = torch.as_tensor(se_weights, dtype=x.dtype, device=x.device).reshape(-1)
+        if se_gate.numel() < 2:
+            se_gate = torch.cat([se_gate, torch.zeros(2 - int(se_gate.numel()), dtype=x.dtype, device=x.device),], dim=0)
+
+        out = self._forward_discrete(
+            x=x,
+            dataset_id=dataset_id,
+            in_ch=in_ch,
+            out_ch=out_ch,
+            op_id=sel_op,
+            se=int(torch.argmax(se_gate).item()) if sel_op >= 3 else 0,
+        )
+        return out * op_weights[sel_op]
+
+    def _forward_discrete(
+        self,
+        *,
+        x: torch.Tensor,
+        dataset_id: DatasetId,
+        in_ch: int,
+        out_ch: int,
+        op_id: int,
+        se: int,
+    ) -> torch.Tensor:
         if op_id == 0:
             if self.stride != 1 or in_ch != out_ch:
                 raise ValueError(f"Invalid skip: stride={self.stride} in_ch={in_ch} out_ch={out_ch}")
@@ -104,7 +154,7 @@ class MixedBlock(nn.Module):
         if op_id in {1, 2}:
             return self.ops[str(op_id)](x, dataset_id=dataset_id, in_ch=in_ch, out_ch=out_ch)
         if op_id in {3, 4, 5, 6, 7, 8}:
-            use_se = bool(se)
+            use_se = bool(int(se))
             return self.ops[str(op_id)](x, dataset_id=dataset_id, in_ch=in_ch, out_ch=out_ch, use_se=use_se)
         raise ValueError(f"Unknown op_id={op_id}")
 
@@ -155,7 +205,15 @@ class Supernet(nn.Module):
             }
         )
 
-    def forward_logits(self, x: torch.Tensor, dataset_id: DatasetId, enc: ArchEncoding) -> torch.Tensor:
+    def forward_logits(
+        self,
+        x: torch.Tensor,
+        dataset_id: DatasetId,
+        enc: ArchEncoding,
+        *,
+        op_weights: dict[tuple[int, int], torch.Tensor] | None = None,
+        se_weights: dict[tuple[int, int], torch.Tensor] | None = None,
+    ) -> torch.Tensor:
         if enc.macro != self.macro:
             raise ValueError("Encoding macro mismatch with supernet macro.")
 
@@ -171,7 +229,19 @@ class Supernet(nn.Module):
             out_ch = int(stage_outs[s])
             for b, blk in enumerate(stage):
                 tok = blocks_by_pos[(s, b)]
-                x = blk(x, dataset_id=dataset_id, in_ch=cur_ch, out_ch=out_ch, op_id=tok.op_id, se=tok.se)
+                key = (int(tok.stage_index), int(tok.block_index))
+                block_op_weights = None if op_weights is None else op_weights.get(key)
+                block_se_weights = None if se_weights is None else se_weights.get(key)
+                x = blk(
+                    x,
+                    dataset_id=dataset_id,
+                    in_ch=cur_ch,
+                    out_ch=out_ch,
+                    op_id=tok.op_id,
+                    se=tok.se,
+                    op_weights=block_op_weights,
+                    se_weights=block_se_weights,
+                )
                 cur_ch = out_ch
         x = self.pool(x).flatten(1)
         logits = self.heads[dataset_id](x, in_features=cur_ch)

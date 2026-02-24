@@ -25,6 +25,24 @@ supernet:
 latency:
   lut_csv: outputs/latency_smoke/latency_lut.csv
   predictor_pt: outputs/latency_smoke/latency_predictor.pt
+  context_weights:
+    source: 1.8
+    dtype: 1.2
+    fp16: 1.2
+    dataset: 1.0
+    warmup: 0.9
+    measure: 0.9
+    ws: 0.8
+    run: 0.01
+    runs: 0.01
+    seed: 0.05
+    measure_iters: 0.0
+    warmup_iters: 0.0
+  context_match_threshold: 0.7
+  context_top_k: 16
+  warn_noise_ratio: 0.12
+  reject_noise_ratio: 0.30
+  noise_alpha: 1.2
 
 search:
   population_size: 16
@@ -44,3 +62,15 @@ search:
     lr: 0.01
     momentum: 0.9
     weight_decay: 0.0005
+    train_scope: heads
+  l2:
+    enabled: false
+    top_k: 0
+    interval: 1
+    fp16: true
+    workspace_mb: 1024
+    warmup_iters: 200
+    measure_iters: 1000
+    dataset_id: cifar100
+    trt_measurements_per_arch: 1
+  resume: false
